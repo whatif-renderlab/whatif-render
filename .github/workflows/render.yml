@@ -89,6 +89,7 @@ jobs:
         id: render
         working-directory: work/video
         run: |
+          set -o pipefail
           S=$(date +%s)
           node render.mjs frames "${{ inputs.frames || '1-120' }}" 2>&1 | tail -25
           E=$(date +%s)
