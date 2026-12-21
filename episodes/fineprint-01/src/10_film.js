@@ -19,15 +19,15 @@ shot3d(0, (X) => {
 }
 
 // 3 — 19.04 → 32.12: the diner. NEIGHBOUR over the neighbour, then STRANGER over Dan.
-{ const a = T(42);
+{ const a = T(42); let A, D;
   shot3d(a, (X) => {
     const s = fineprintDiner(X);
-    const A = X.card(HERO, { at: s.stoolB, face: 0, moves: [[a, 'sit', { y: 0.83 }]], expr: [[a, 'neutral'], [T(60), 'worry'], [T(65), 'shock']], armR: [[a, 'relax'], [T(61), 'hold']] });
-    const D = X.card(DAD, { at: s.stoolC, face: 0, moves: [[a, 'sit', { y: 0.83 }]], expr: [[a, 'happy']], armR: [[a, 'hold']] });
+    A = X.card(HERO, { at: s.stoolB, face: 0, moves: [[a, 'sit', { y: 0.83 }]], expr: [[a, 'neutral'], [T(60), 'worry'], [T(65), 'shock']], armR: [[a, 'relax'], [T(61), 'hold']] });
+    D = X.card(DAD, { at: s.stoolC, face: 0, moves: [[a, 'sit', { y: 0.83 }]], expr: [[a, 'happy']], armR: [[a, 'hold']] });
     X.camera([[a, { on: A, shot: 'close', face: 0, yaw: 8, pitch: 2 }], [T(60), { on: D, shot: 'close', face: 0, yaw: 10 }, 0.9], [T(65), { on: A, shot: 'ecu', face: 0, yaw: 8 }, 0.8]]);
   }, { ui: (u, X) => {
-    fpWord(X, X.cards[1], 'NEIGHBOUR', T(60), T(61) + 1.6)(u);
-    fpWord(X, X.cards[0], 'STRANGER', T(65), T(66) + 0.6)(u);
+    fpWord(X, D, 'NEIGHBOUR', T(60), T(61) + 1.6)(u);
+    fpWord(X, A, 'STRANGER', T(65), T(66) + 0.6)(u);
   } });
 }
 
@@ -42,19 +42,19 @@ shot3d(0, (X) => {
 }
 
 // 5 — 49.60 → 53.18: the old man's slip. It is not a word. It is a name.
-{ const a = T(105);
+{ const a = T(105); let O;
   shot3d(a, (X) => {
     const s = fineprintStreet(X);
-    const O = X.card(GRAN, { at: [s.oldMan[0] - 0.6, s.oldMan[1] + 0.7], face: -20, expr: [[a, 'neutral'], [T(109), 'happy']], armR: [[a, 'hold']] });
-    X.camera([[a, { on: O, shot: 'close', face: 0, yaw: 10, pitch: 0 }], [T(109), { on: O, shot: 'ecu', face: 0, yaw: 6 }, 0.9]]);
-  }, { tr: 'push', ui: (u, X) => fpWord(X, X.cards[0], 'DAN', T(109), T(111) + 0.5)(u) });
+    O = X.card(GRAN, { at: [s.oldMan[0] - 0.6, s.oldMan[1] + 0.7], face: -20, expr: [[a, 'neutral'], [T(109), 'happy']], armR: [[a, 'hold']] });
+    X.camera([[a, { on: O, shot: 'close', face: 0, yaw: 10, pitch: 2 }], [T(109), { on: O, shot: 'close', face: 0, yaw: 6, pitch: 7 }, 0.9]]);
+  }, { tr: 'push', ui: (u, X) => fpWord(X, O, 'DAN', T(109), T(111) + 0.5)(u) });
 }
 
 // 6 — 53.18 → end: the rule expires. Locked, clean, nothing moving.
 { const a = T(111);
   shot3d(a, (X) => {
     fineprintStreet(X);
-    X.card(HERO, { at: [0.2, 1.4], face: 0, expr: [[a, 'tired']], armR: [[a, 'pocket']] });
-    X.camera([[a, { on: X.cards[0], shot: 'close', face: 0, yaw: 0, pitch: 0 }]]);
+    const A = X.card(HERO, { at: [0.2, 1.4], face: 0, expr: [[a, 'tired']], armR: [[a, 'pocket']] });
+    X.camera([[a, { on: A, shot: 'close', face: 0, yaw: 0, pitch: 0 }]]);
   }, { tr: 'cut', drift: 0, push: 0, settle: 0 });
 }
