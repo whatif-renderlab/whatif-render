@@ -1,0 +1,50 @@
+name: publish
+
+on:
+  workflow_dispatch:
+    inputs:
+      run_id:
+        description: "run id whose first artifact holds the mp4"
+        default: "50723146391"
+      out_name:
+        description: "file name to commit under renders/"
+        default: "fineprint-01-run-8.mp4"
+
+permissions:
+  contents: write
+  actions: read
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: fetch artifact from the render run
+        env:
+          TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          RID="${{ inputs.run_id }}"
+          curl -sS -H "Authorization: Bearer $TOKEN" "https://api.github.com/repos/${{ github.repository }}/actions/runs/$RID/artifacts" > art.json
+          cat art.json | jq -r '.artifacts[] | "\(.id) \(.name) \(.size_in_bytes)"'
+          URL=$(jq -r '.artifacts[0].archive_download_url' art.json)
+          curl -sSL -H "Authorization: Bearer $TOKEN" -o art.zip "$URL"
+          ls -l art.zip
+          mkdir -p out && cd out && unzip -o ../art.zip && ls -l
+          du -h *
+
+      - name: commit the mp4 into renders/
+        run: |
+          set -euo pipefail
+          mkdir -p renders
+          cp out/*.mp4 "renders/${{ inputs.out_name }}"
+          ls -l renders
+          git config user.name "render-bot"
+          git config user.email "render-bot@users.noreply.github.com"
+          git add renders
+          git commit -m "publish ${{ inputs.out_name }} from run ${{ inputs.run_id }}"
+          git pull --rebase --autostash
+          git push
+          echo "committed renders/${{ inputs.out_name }}"
