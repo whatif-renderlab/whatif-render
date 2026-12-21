@@ -75,7 +75,11 @@ function fineprintDiner(X) {
 const fpWord = (X, card, txt, t0, t1) => (u) => {
   if (u < t0 || u > t1) return;
   const k = Math.min(1, (u - t0) / 0.3) * Math.min(1, (t1 - u) / 0.3);
-  const [sx, sy, vis] = X.headScreen(card);
+  if (!card || !card.headAt) return;
+  const hp = card.headAt(); hp.y += 0.62;
+  const [hx, hy, vis] = X.toScreen(hp);
   if (!vis) return;
-  ui(() => { g.globalAlpha = k; text(txt, sx, sy - 90, 34, FP.ink); g.globalAlpha = 1; });
+  const sx = Math.max(220, Math.min(W - 220, hx));
+  const sy = Math.max(96, Math.min(H * 0.82, hy));
+  ui(() => { g.globalAlpha = k; text(txt, sx, sy, 34, FP.ink); g.globalAlpha = 1; });
 };
