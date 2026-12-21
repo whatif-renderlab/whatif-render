@@ -8,7 +8,7 @@ on:
         description: "episode folder under episodes/"
         default: "smoke"
       frames:
-        description: "frame range for render.mjs (1-120 = 4 s at 30 fps)"
+        description: "frame range for render.mjs (1-1682 = 56 s at 30 fps)"
         default: "1-120"
 
 concurrency:
@@ -21,7 +21,7 @@ permissions:
 jobs:
   render:
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 300
     steps:
       - uses: actions/checkout@v4
 
@@ -66,10 +66,15 @@ jobs:
           if [ -f "episodes/$EP/voice.wav" ]; then
             cp "episodes/$EP/voice.wav" /tmp/voice.wav
             cp "episodes/$EP/subs.srt" /tmp/subs.srt
+          elif [ -f "episodes/$EP/voice.b64" ]; then
+            base64 -d "episodes/$EP/voice.b64" > /tmp/voice.opus
+            ffmpeg -v error -y -i /tmp/voice.opus -ar 24000 -ac 1 /tmp/voice.wav
+            cp "episodes/$EP/subs.srt" /tmp/subs.srt
           else
             ffmpeg -v error -y -f lavfi -i "sine=frequency=220:duration=4" -af "volume=0.35,afade=t=in:d=0.2,afade=t=out:st=3.6:d=0.4" -ar 48000 -ac 1 /tmp/voice.wav
             printf '1\n00:00:00,200 --> 00:00:01,700\nWhat if the sky\n\n2\n00:00:01,900 --> 00:00:03,600\nturned green?\n' > /tmp/subs.srt
           fi
+          ffprobe -v error -show_entries format=duration -of csv=p=0 /tmp/voice.wav
           ls -l /tmp/voice.wav /tmp/subs.srt
 
       - name: new project
@@ -94,7 +99,7 @@ jobs:
         working-directory: work/video
         run: |
           python3 sound.py voice.wav --srt subs.srt || cp voice.wav mix_raw.wav
-          bash finish.sh "smoke"
+          bash finish.sh "${{ inputs.episode || 'smoke' }}"
           ls -l out
 
       - name: summary
@@ -115,11 +120,12 @@ jobs:
 
       - name: publish mp4 into the repo
         run: |
+          EP="${{ inputs.episode || 'smoke' }}"
           mkdir -p renders
-          cp work/video/out/*.mp4 "renders/smoke-run-${{ github.run_number }}.mp4"
+          cp work/video/out/*.mp4 "renders/$EP-run-${{ github.run_number }}.mp4"
           git config user.name "render-bot"
           git config user.email "render-bot@users.noreply.github.com"
           git add renders
-          git commit -m "render ${{ github.run_number }}: ${{ steps.render.outputs.render_seconds }} s on $(nproc) cpus"
+          git commit -m "render ${{ github.run_number }} ($EP): ${{ steps.render.outputs.render_seconds }} s on $(nproc) cpus"
           git pull --rebase --autostash
           git push
