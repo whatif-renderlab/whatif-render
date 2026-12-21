@@ -1,0 +1,136 @@
+name: render-parallel
+
+# One render at a time, always sequential: never a burst of jobs on this account.
+on:
+  workflow_dispatch:
+    inputs:
+      episode:
+        description: "episode folder under episodes/"
+        default: "smoke"
+      frames:
+        description: "last frame to render (120 = 4 s at 30 fps)"
+        default: "120"
+      procs:
+        description: "parallel render processes (0 = one per cpu)"
+        default: "0"
+
+concurrency:
+  group: render
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+
+jobs:
+  render:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: runner spec
+        run: |
+          echo "cpus: $(nproc)"
+          free -h | head -2
+          df -h / | tail -1
+          node -v || true
+          python3 -V
+          ffmpeg -version | head -1 || echo "no ffmpeg yet"
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: system deps
+        run: |
+          python3 -m pip install -q numpy scipy pillow
+          command -v ffmpeg >/dev/null || (sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg)
+
+      - name: fetch the kit
+        run: |
+          curl -sSL -o kit.skill "https://github.com/AlixAutomation/What-If-Skill/raw/main/What%20If%20Skill.skill"
+          ls -l kit.skill
+          mkdir -p kit && cd kit && unzip -q ../kit.skill
+          du -sh what-if-kit
+
+      - name: playwright
+        working-directory: kit/what-if-kit
+        run: |
+          npm i --silent playwright
+          npx playwright install --with-deps chromium
+
+      - name: episode audio + subs
+        run: |
+          EP="${{ inputs.episode || 'smoke' }}"
+          if [ -f "episodes/$EP/voice.wav" ]; then
+            cp "episodes/$EP/voice.wav" /tmp/voice.wav
+            cp "episodes/$EP/subs.srt" /tmp/subs.srt
+          else
+            ffmpeg -v error -y -f lavfi -i "sine=frequency=220:duration=4" -af "volume=0.35,afade=t=in:d=0.2,afade=t=out:st=3.6:d=0.4" -ar 48000 -ac 1 /tmp/voice.wav
+            printf '1\n00:00:00,200 --> 00:00:01,700\nWhat if the sky\n\n2\n00:00:01,900 --> 00:00:03,600\nturned green?\n' > /tmp/subs.srt
+          fi
+          ls -l /tmp/voice.wav /tmp/subs.srt
+
+      - name: new project
+        working-directory: kit/what-if-kit
+        run: |
+          EP="${{ inputs.episode || 'smoke' }}"
+          python3 tools/newvideo.py "$GITHUB_WORKSPACE/work/video" /tmp/voice.wav /tmp/subs.srt --title "$EP"
+          cp "$GITHUB_WORKSPACE/episodes/$EP/src/"*.js "$GITHUB_WORKSPACE/work/video/src/"
+          cd "$GITHUB_WORKSPACE/work/video" && cat src/*.js > web/shots.js && echo "shots built"
+
+      - name: render
+        id: render
+        working-directory: work/video
+        run: |
+          S=$(date +%s)
+          LAST="${{ inputs.frames || '120' }}"
+          P="${{ inputs.procs || '0' }}"
+          [ "$P" -gt 0 ] 2>/dev/null || P=$(nproc)
+          echo "rendering frames 1-$LAST over $P processes"
+          for i in $(seq 1 "$P"); do
+            node render.mjs frames "$i-$LAST" "$P" > "render_$i.log" 2>&1 &
+          done
+          wait
+          grep -h "^done" render_*.log || { echo "a render process did not finish"; tail -20 render_*.log; exit 1; }
+          E=$(date +%s)
+          echo "render_seconds=$((E-S))" >> "$GITHUB_OUTPUT"
+          ls frames | wc -l
+
+      - name: sound + finish
+        working-directory: work/video
+        run: |
+          python3 sound.py voice.wav --srt subs.srt || cp voice.wav mix_raw.wav
+          bash finish.sh "smoke"
+          ls -l out
+
+      - name: summary
+        run: |
+          {
+            echo "### render"
+            echo "- cpus: $(nproc)"
+            echo "- render seconds: ${{ steps.render.outputs.render_seconds }}"
+            echo "- frames: $(ls work/video/frames | wc -l)"
+            echo "- mp4: $(du -h work/video/out/*.mp4 | tail -1)"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: render-${{ github.run_number }}
+          path: work/video/out/*.mp4
+          retention-days: 7
+
+      - name: publish mp4 into the repo
+        run: |
+          mkdir -p renders
+          cp work/video/out/*.mp4 "renders/smoke-run-${{ github.run_number }}.mp4"
+          git config user.name "render-bot"
+          git config user.email "render-bot@users.noreply.github.com"
+          git add renders
+          git commit -m "render ${{ github.run_number }}: ${{ steps.render.outputs.render_seconds }} s on $(nproc) cpus"
+          git pull --rebase --autostash
+          git push
